@@ -1,10 +1,9 @@
 import math
 
-import httpx
+import httpx2
 import pytest
-from httpcore import Request, Response
 
-from rooster._cache import GraphQLCacheController, cached_graphql_client
+from rooster._cache import _set_cache_headers, cached_graphql_client
 
 
 @pytest.mark.parametrize(
@@ -16,29 +15,32 @@ from rooster._cache import GraphQLCacheController, cached_graphql_client
         (b"[]", False),
     ],
 )
-def test_graphql_cache_rejects_invalid_responses(body, cacheable, monkeypatch):
-    monkeypatch.delenv("ROOSTER_NO_CACHE", raising=False)
-    controller = GraphQLCacheController(
-        allow_heuristics=True, cacheable_methods=["POST"]
+def test_graphql_cache_rejects_invalid_responses(body, cacheable):
+    response = httpx2.Response(
+        200, headers={"Cache-Control": "max-age=3600"}, content=body
     )
-    request = Request("POST", "https://api.github.com/graphql")
-    response = Response(200, headers=[("cache-control", "max-age=3600")], content=body)
-    response.read()
-    assert controller.is_cachable(request, response) is cacheable
+    _set_cache_headers(response)
+    assert response.headers["Cache-Control"] == (
+        "max-age=3600" if cacheable else "no-store"
+    )
 
 
+@pytest.mark.parametrize("cache_enabled", [True, False])
 def test_cached_graphql_requests_retain_finite_transport_timeouts(
-    monkeypatch, tmp_path
+    monkeypatch, tmp_path, cache_enabled
 ):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("ROOSTER_NO_CACHE", "1")
+    if cache_enabled:
+        monkeypatch.delenv("ROOSTER_NO_CACHE", raising=False)
+    else:
+        monkeypatch.setenv("ROOSTER_NO_CACHE", "1")
     requests = []
 
     def handle(request):
         requests.append(request)
-        return httpx.Response(200, json={"data": {"viewer": {"login": "author"}}})
+        return httpx2.Response(200, json={"data": {"viewer": {"login": "author"}}})
 
-    monkeypatch.setattr(httpx, "HTTPTransport", lambda: httpx.MockTransport(handle))
+    monkeypatch.setattr(httpx2, "HTTPTransport", lambda: httpx2.MockTransport(handle))
     with cached_graphql_client() as client:
         response = client.post(
             "https://api.github.com/graphql", json={"query": "{viewer{login}}"}

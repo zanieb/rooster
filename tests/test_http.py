@@ -1,6 +1,6 @@
 from email.utils import formatdate
 
-import httpx
+import httpx2
 import pytest
 
 from rooster import _http
@@ -37,12 +37,12 @@ def test_retry_after_dates_and_invalid_values(
     def handle(request):
         attempts.append(request)
         return (
-            httpx.Response(503, headers={"Retry-After": header})
+            httpx2.Response(503, headers={"Retry-After": header})
             if len(attempts) == 1
-            else httpx.Response(200)
+            else httpx2.Response(200)
         )
 
-    with HttpClient(transport=httpx.MockTransport(handle)) as client:
+    with HttpClient(transport=httpx2.MockTransport(handle)) as client:
         assert client.get("https://example.com").status_code == 200
 
     assert len(attempts) == 2
@@ -52,10 +52,10 @@ def test_retry_after_dates_and_invalid_values(
 def test_retry_jitter_respects_the_servers_minimum_delay(monkeypatch, retry_delays):
     monkeypatch.setattr(_http, "RETRY_JITTER_FACTOR", 0.2)
     responses = iter(
-        [httpx.Response(503, headers={"Retry-After": "10"}), httpx.Response(200)]
+        [httpx2.Response(503, headers={"Retry-After": "10"}), httpx2.Response(200)]
     )
     with HttpClient(
-        transport=httpx.MockTransport(lambda request: next(responses))
+        transport=httpx2.MockTransport(lambda request: next(responses))
     ) as client:
         assert client.get("https://example.com").status_code == 200
     assert len(retry_delays) == 1
@@ -65,14 +65,14 @@ def test_retry_jitter_respects_the_servers_minimum_delay(monkeypatch, retry_dela
 @pytest.mark.parametrize(
     "error",
     [
-        httpx.ConnectError,
-        httpx.ConnectTimeout,
-        httpx.ReadError,
-        httpx.ReadTimeout,
-        httpx.WriteError,
-        httpx.WriteTimeout,
-        httpx.PoolTimeout,
-        httpx.RemoteProtocolError,
+        httpx2.ConnectError,
+        httpx2.ConnectTimeout,
+        httpx2.ReadError,
+        httpx2.ReadTimeout,
+        httpx2.WriteError,
+        httpx2.WriteTimeout,
+        httpx2.PoolTimeout,
+        httpx2.RemoteProtocolError,
     ],
 )
 def test_transient_transport_errors_are_retried(retry_delays, error):
@@ -82,9 +82,9 @@ def test_transient_transport_errors_are_retried(retry_delays, error):
         attempts.append(request)
         if len(attempts) == 1:
             raise error("Temporary failure", request=request)
-        return httpx.Response(200)
+        return httpx2.Response(200)
 
-    with HttpClient(transport=httpx.MockTransport(handle)) as client:
+    with HttpClient(transport=httpx2.MockTransport(handle)) as client:
         assert client.get("https://example.com").status_code == 200
     assert len(attempts) == 2
     assert retry_delays == [2]
@@ -95,11 +95,11 @@ def test_invalid_local_requests_are_not_retried(retry_delays):
 
     def handle(request):
         attempts.append(request)
-        raise httpx.LocalProtocolError("Invalid request", request=request)
+        raise httpx2.LocalProtocolError("Invalid request", request=request)
 
     with (
-        HttpClient(transport=httpx.MockTransport(handle)) as client,
-        pytest.raises(httpx.LocalProtocolError, match="Invalid request"),
+        HttpClient(transport=httpx2.MockTransport(handle)) as client,
+        pytest.raises(httpx2.LocalProtocolError, match="Invalid request"),
     ):
         client.get("https://example.com")
     assert len(attempts) == 1
@@ -112,18 +112,18 @@ def test_transport_retries_are_bounded(monkeypatch, retry_delays):
 
     def handle(request):
         attempts.append(request)
-        raise httpx.ConnectError("Still unavailable", request=request)
+        raise httpx2.ConnectError("Still unavailable", request=request)
 
     with (
-        HttpClient(transport=httpx.MockTransport(handle)) as client,
-        pytest.raises(httpx.ConnectError, match="Still unavailable"),
+        HttpClient(transport=httpx2.MockTransport(handle)) as client,
+        pytest.raises(httpx2.ConnectError, match="Still unavailable"),
     ):
         client.get("https://example.com")
     assert len(attempts) == 3
     assert retry_delays == [2, 4]
 
 
-class TrackingStream(httpx.SyncByteStream):
+class TrackingStream(httpx2.SyncByteStream):
     def __init__(self):
         self.closed = False
 
@@ -138,7 +138,7 @@ def test_retried_stream_is_closed_before_waiting(monkeypatch):
     failed = TrackingStream()
     final = TrackingStream()
     responses = iter(
-        [httpx.Response(503, stream=failed), httpx.Response(200, stream=final)]
+        [httpx2.Response(503, stream=failed), httpx2.Response(200, stream=final)]
     )
     closed_at_sleep = []
     monkeypatch.setattr(
@@ -146,7 +146,7 @@ def test_retried_stream_is_closed_before_waiting(monkeypatch):
     )
 
     with HttpClient(
-        transport=httpx.MockTransport(lambda request: next(responses))
+        transport=httpx2.MockTransport(lambda request: next(responses))
     ) as client:
         response = client.send(
             client.build_request("GET", "https://example.com"), stream=True
@@ -162,8 +162,8 @@ def test_exhausted_retry_response_remains_readable(monkeypatch):
     monkeypatch.setattr(_http, "MAX_RETRIES", 0)
     stream = TrackingStream()
     with HttpClient(
-        transport=httpx.MockTransport(
-            lambda request: httpx.Response(503, stream=stream)
+        transport=httpx2.MockTransport(
+            lambda request: httpx2.Response(503, stream=stream)
         )
     ) as client:
         response = client.send(
