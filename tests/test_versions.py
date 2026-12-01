@@ -53,6 +53,16 @@ def test_version_tags_ignore_releases_on_other_branches(git_directory):
     }
 
 
+def test_version_tags_ignore_tree_objects(git_directory):
+    commit(git_directory, "Release")
+    git(git_directory, "tag", "0.9.0", "HEAD^{tree}")
+    git(git_directory, "tag", "1.0.0")
+
+    assert versions_from_git_tags(Config(), repo_from_path(git_directory)) == {
+        Version("1.0.0"): "1.0.0",
+    }
+
+
 def test_changelog_versions_can_be_traversed_repeatedly():
     versions = get_versions_from_changelog(
         Config(), "## 2.0.0\n## unreleased\n## 1.0.0\n"

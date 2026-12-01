@@ -29,9 +29,11 @@ def versions_from_git_tags(
     for tag in get_tags(config, repo):
         if (version := parse_version(config, tag)) is not None:
             full_tag = config.version_tag_prefix + tag
-            tagged_versions.append(
-                (version, full_tag, get_commit_for_tag(repo, full_tag).id)
-            )
+            try:
+                commit = get_commit_for_tag(repo, full_tag)
+            except KeyError, git.InvalidSpecError:
+                continue
+            tagged_versions.append((version, full_tag, commit.id))
     if not tagged_versions:
         return {}
 
