@@ -42,6 +42,7 @@ def test_version_tags_ignore_releases_on_other_branches(git_directory):
     git(git_directory, "switch", "-c", "next")
     commit(git_directory, "Future release")
     git(git_directory, "tag", "2.0.0")
+    git(git_directory, "tag", "v1.0.0")
     git(git_directory, "switch", "main")
     commit(git_directory, "Maintenance release")
     git(git_directory, "tag", "1.0.1")

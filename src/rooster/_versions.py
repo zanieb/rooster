@@ -25,18 +25,25 @@ def versions_from_git_tags(
 
     Returns a mapping of version to tag.
     """
-    tags = get_tags(config, repo)
-    versions = {
-        version: config.version_tag_prefix + tag
-        for tag in tags
-        if (version := parse_version(config, tag)) is not None
-    }
-    head = get_latest_commit(repo)
+    tagged_versions = []
+    for tag in get_tags(config, repo):
+        if (version := parse_version(config, tag)) is not None:
+            full_tag = config.version_tag_prefix + tag
+            tagged_versions.append(
+                (version, full_tag, get_commit_for_tag(repo, full_tag).id)
+            )
+    if not tagged_versions:
+        return {}
+
+    unreachable = {commit_id for _, _, commit_id in tagged_versions}
+    for commit in repo.walk(get_latest_commit(repo).id):
+        unreachable.discard(commit.id)
+        if not unreachable:
+            break
     return {
         version: tag
-        for version, tag in versions.items()
-        if (commit := get_commit_for_tag(repo, tag)).id == head.id
-        or repo.descendant_of(head.id, commit.id)
+        for version, tag, commit_id in tagged_versions
+        if commit_id not in unreachable
     }
 
 
