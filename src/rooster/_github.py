@@ -212,6 +212,11 @@ def get_pull_requests_for_commits(
                 if not remote_commit:
                     if cursor is None:
                         remaining_commits.discard(start_id)
+                        print(
+                            f"warning: commit {start_id} is not available on GitHub "
+                            f"in {owner}/{repo_name}; it will be omitted from the changelog.",
+                            file=sys.stderr,
+                        )
                     break
 
                 history = remote_commit["history"]
@@ -270,7 +275,7 @@ def get_pull_requests_for_commits(
                             expanded_pull_requests.add(pull_request.number)
                         continue
                     print(
-                        f"Warning: could not match commit {commit['oid']} to merged "
+                        f"warning: could not match commit {commit['oid']} to merged "
                         f"pull request #{number} in {owner}/{repo_name}.",
                         file=sys.stderr,
                     )
@@ -279,11 +284,24 @@ def get_pull_requests_for_commits(
                     pull_requests.append(pull_request)
                     if not match:
                         unresolved_commits.append((commit["oid"], pull_request))
+                elif not match:
+                    print(
+                        f"warning: no pull request found for commit {commit['oid']} "
+                        f"in {owner}/{repo_name}; it will be omitted from the changelog.",
+                        file=sys.stderr,
+                    )
+
+    for commit_id in sorted(remaining_commits):
+        print(
+            f"warning: commit {commit_id} was not found in GitHub history for "
+            f"{owner}/{repo_name}; it will be omitted from the changelog.",
+            file=sys.stderr,
+        )
 
     for commit_id, pull_request in unresolved_commits:
         if pull_request.number in expanded_pull_requests:
             print(
-                f"Warning: could not identify the original pull request for "
+                f"warning: could not identify the original pull request for "
                 f"commit {commit_id}; using {pull_request.url}. "
                 "Check this commit when reviewing the changelog.",
                 file=sys.stderr,
