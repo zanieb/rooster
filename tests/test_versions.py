@@ -8,8 +8,9 @@ from rooster._testing import git_directory
 from rooster._versions import (
     bump_version,
     get_latest_version,
+    project_version_tags,
+    reachable_version_tags,
     to_cargo_version,
-    versions_from_git_tags,
 )
 from tests.test_git import commit, git
 
@@ -25,7 +26,9 @@ def test_version_tags_retain_their_lookup_name(git_directory, prefix, annotated)
     git(git_directory, *args)
     repo = repo_from_path(git_directory)
 
-    tags = versions_from_git_tags(Config(version_tag_prefix=prefix), repo)
+    tags = reachable_version_tags(
+        project_version_tags(Config(version_tag_prefix=prefix), repo), repo
+    )
 
     assert tags == {Version("1.2.3"): tag}
     assert get_commit_for_tag(repo, tags[Version("1.2.3")]).id == head.id
@@ -47,7 +50,8 @@ def test_version_tags_ignore_releases_on_other_branches(git_directory):
     commit(git_directory, "Maintenance release")
     git(git_directory, "tag", "1.0.1")
 
-    assert versions_from_git_tags(Config(), repo_from_path(git_directory)) == {
+    repo = repo_from_path(git_directory)
+    assert reachable_version_tags(project_version_tags(Config(), repo), repo) == {
         Version("1.0.0"): "1.0.0",
         Version("1.0.1"): "1.0.1",
     }
@@ -58,7 +62,8 @@ def test_version_tags_ignore_tree_objects(git_directory):
     git(git_directory, "tag", "0.9.0", "HEAD^{tree}")
     git(git_directory, "tag", "1.0.0")
 
-    assert versions_from_git_tags(Config(), repo_from_path(git_directory)) == {
+    repo = repo_from_path(git_directory)
+    assert reachable_version_tags(project_version_tags(Config(), repo), repo) == {
         Version("1.0.0"): "1.0.0",
     }
 

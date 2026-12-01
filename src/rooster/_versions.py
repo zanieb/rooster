@@ -17,23 +17,28 @@ CARGO_PRE_MAP = {"a": "alpha", "b": "beta", "rc": "rc"}
 CARGO_PRE_MAP_REVERSE = {v: k for k, v in CARGO_PRE_MAP.items()}
 
 
-def versions_from_git_tags(
+def project_version_tags(
     config: Config, repo: git.repository.Repository
-) -> dict[Version, str]:
-    """
-    Get versions of the project from git tags reachable from HEAD.
+) -> dict[str, Version]:
+    """Read the project tags by full name, including tags outside the current branch."""
+    return {
+        config.version_tag_prefix + tag: version
+        for tag in get_tags(config, repo)
+        if (version := parse_version(config, tag)) is not None
+    }
 
-    Returns a mapping of version to tag.
-    """
+
+def reachable_version_tags(
+    tags: dict[str, Version], repo: git.repository.Repository
+) -> dict[Version, str]:
+    """Find release boundaries among the tags whose commits are reachable from HEAD."""
     tagged_versions = []
-    for tag in get_tags(config, repo):
-        if (version := parse_version(config, tag)) is not None:
-            full_tag = config.version_tag_prefix + tag
-            try:
-                commit = get_commit_for_tag(repo, full_tag)
-            except KeyError, git.InvalidSpecError:
-                continue
-            tagged_versions.append((version, full_tag, commit.id))
+    for tag, version in tags.items():
+        try:
+            commit = get_commit_for_tag(repo, tag)
+        except KeyError, git.InvalidSpecError:
+            continue
+        tagged_versions.append((version, tag, commit.id))
     if not tagged_versions:
         return {}
 

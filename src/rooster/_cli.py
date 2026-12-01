@@ -25,8 +25,9 @@ from rooster._versions import (
     bump_version,
     get_latest_version,
     process_substitutions,
+    project_version_tags,
+    reachable_version_tags,
     update_version_file,
-    versions_from_git_tags,
 )
 
 app = typer.Typer(pretty_exceptions_enable=False)
@@ -63,7 +64,8 @@ def release(
     # Get the last release version
     typer.echo(f"Inspecting project at {directory.resolve()}")
     repo = repo_from_path(directory)
-    version_tags = versions_from_git_tags(config, repo)
+    project_tags = project_version_tags(config, repo)
+    version_tags = reachable_version_tags(project_tags, repo)
     last_version = get_latest_version(version_tags.keys())
     last_version_commit = (
         get_commit_for_tag(repo, version_tags[last_version]) if last_version else None
@@ -255,6 +257,14 @@ def release(
             last_version or Version("0.0.0"),
             bump_type,
         )
+        for tag, tagged_version in project_tags.items():
+            if tagged_version == new_version:
+                typer.echo(
+                    f"Calculated version {new_version} already has tag `{tag}`. "
+                    "Choose an unused version with `--version`.",
+                    err=True,
+                )
+                raise typer.Exit(1)
 
     if config.trim_title_prefixes:
         # TODO(zanieb): This is a little sloppy, could be written more simply
