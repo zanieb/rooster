@@ -72,6 +72,44 @@ def test_version_files_are_relative_to_project(
     assert tomllib.loads(unrelated.read_text())["project"]["version"] == "1.2.3"
 
 
+@pytest.mark.parametrize("cargo_version", ["1.2.3+ABC-007", "1.2.3+abc.7"])
+def test_cargo_versions_keep_their_spelling_across_releases(
+    git_directory, github_api, cargo_version
+):
+    project_with_change(
+        git_directory,
+        github_api,
+        config=(
+            '[tool.rooster]\nversion-format = "cargo"\nversion-tag-prefix = "release/"\n'
+            'version-files = ["pyproject.toml", "Cargo.toml"]\n'
+        ),
+    )
+    git(git_directory, "tag", "-d", "1.2.3")
+    git(git_directory, "tag", "release/1.2.3+ABC-007", "HEAD^")
+    project = git_directory / "pyproject.toml"
+    project.write_text(project.read_text().replace('"1.2.3"', '"1.2.3+abc.7"'))
+    cargo = git_directory / "Cargo.toml"
+    cargo.write_text(f'[package]\nversion = "{cargo_version}"\n')
+    changelog = git_directory / "CHANGELOG.md"
+
+    release(directory=git_directory, version="1.2.4+XYZ-008")
+
+    assert tomllib.loads(project.read_text())["project"]["version"] == "1.2.4+xyz.8"
+    assert tomllib.loads(cargo.read_text())["package"]["version"] == "1.2.4+XYZ-008"
+    assert "## 1.2.4+XYZ-008" in changelog.read_text()
+
+    git(git_directory, "tag", "release/1.2.4+XYZ-008")
+    new_commit = commit(git_directory, "Change 2 (#2)")
+    github_api.commit(
+        "Change 2 (#2)", github_api.pull_request(2), oid=str(new_commit.id)
+    )
+    release(directory=git_directory)
+
+    assert tomllib.loads(project.read_text())["project"]["version"] == "1.2.5"
+    assert tomllib.loads(cargo.read_text())["package"]["version"] == "1.2.5"
+    assert "## 1.2.5" in changelog.read_text()
+
+
 def test_first_release_includes_the_root_commit(git_directory, github_api, capsys):
     subprocess.check_call(
         ["git", "remote", "add", "origin", "https://github.com/owner/repo"],

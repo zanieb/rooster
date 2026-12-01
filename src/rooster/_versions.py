@@ -146,9 +146,13 @@ def to_cargo_version(version: Version) -> str:
     """
     if version.dev is not None:
         raise ValueError("Development releases cannot be converted to Cargo versions")
+    if version.epoch or version.post is not None or len(version.release) > 3:
+        raise ValueError(f"Version {version} cannot be converted to a Cargo version")
+    release = f"{version.major}.{version.minor}.{version.micro}"
+    build = f"+{version.local}" if version.local is not None else ""
     if version.pre is None:
-        return f"{version.major}.{version.minor}.{version.micro}"
-    return f"{version.major}.{version.minor}.{version.micro}-{CARGO_PRE_MAP[version.pre[0]]}.{version.pre[1]}"
+        return release + build
+    return f"{release}-{CARGO_PRE_MAP[version.pre[0]]}.{version.pre[1]}{build}"
 
 
 def from_cargo_version(version: str) -> Version:
@@ -167,7 +171,12 @@ def from_cargo_version(version: str) -> Version:
 
 
 def update_version_file(
-    version_file: Path | VersionFile, old_version: Version, new_version: Version
+    version_file: Path | VersionFile,
+    old_version: Version,
+    new_version: Version,
+    *,
+    old_cargo_version: str | None = None,
+    new_cargo_version: str | None = None,
 ) -> None:
     if isinstance(version_file, Path):
         path = version_file
@@ -179,11 +188,13 @@ def update_version_file(
         field = version_file.field
 
     if format == "cargo" or path.name.lower() == "cargo.toml":
+        normalized_old_version = to_cargo_version(old_version)
         update_toml_version(
             path,
             field or "package.version",
-            to_cargo_version(old_version),
-            to_cargo_version(new_version),
+            old_cargo_version or normalized_old_version,
+            new_cargo_version or to_cargo_version(new_version),
+            alternate_old_version=normalized_old_version if old_cargo_version else None,
         )
     elif format == "pyproject" or path.name.lower() == "pyproject.toml":
         update_toml_version(
@@ -234,6 +245,8 @@ def update_toml_version(
     key: str,
     old_version: str,
     new_version: str,
+    *,
+    alternate_old_version: str | None = None,
 ) -> None:
     """
     Update the version in a toml file.
@@ -250,6 +263,8 @@ def update_toml_version(
     last_key = key.split(".")[-1]
 
     # Ensure the contents matches the expected old version
+    if alternate_old_version is not None and found_old_version == alternate_old_version:
+        old_version = alternate_old_version
     if found_old_version != old_version:
         raise ValueError(
             f"Mismatched version in {path}::{key}; expected {old_version} found {found_old_version}"
