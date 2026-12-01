@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from pygit2 import GitError
 
 from rooster._changelog import (
     Changelog,
@@ -111,7 +112,15 @@ def release(
 
     for submodule_path in config.submodules:
         typer.echo(f"Inspecting submodule `{submodule_path.name}`")
-        submodule = repo_from_path(directory / submodule_path)
+        try:
+            submodule = repo_from_path(directory / submodule_path, search_parent=False)
+        except GitError:
+            typer.echo(
+                f"Could not open submodule `{submodule_path}`. "
+                "Run `git submodule update --init` from the project directory.",
+                err=True,
+            )
+            raise typer.Exit(1) from None
         last_submodule_commit = get_submodule_commit(
             repo, last_version_commit, submodule
         )

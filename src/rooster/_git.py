@@ -15,8 +15,15 @@ class GitLookupError(Exception):
     """
 
 
-def repo_from_path(target: Path) -> git.repository.Repository:
-    return git.repository.Repository(target.absolute())
+def repo_from_path(
+    target: Path, *, search_parent: bool = True
+) -> git.repository.Repository:
+    flags = (
+        git.enums.RepositoryOpenFlag.DEFAULT
+        if search_parent
+        else git.enums.RepositoryOpenFlag.NO_SEARCH
+    )
+    return git.repository.Repository(target.absolute(), flags=flags)
 
 
 def get_tags(config: Config, repo: git.repository.Repository) -> list[str]:
