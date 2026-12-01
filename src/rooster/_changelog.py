@@ -28,6 +28,14 @@ from rooster._versions import (
 VERSION_HEADING_PREFIX = "## "
 
 
+def _format_version(config: Config, version: Version | str) -> str:
+    if isinstance(version, str):
+        return version
+    return (
+        to_cargo_version(version) if config.version_format == "cargo" else str(version)
+    )
+
+
 def new_heading(text: str, level: int = 1) -> marko.block.Heading:
     return cast(
         marko.block.Heading, marko.parse("#" * level + " " + text + "\n").children[0]
@@ -138,14 +146,11 @@ class Changelog(Document):
         return VersionSection.from_elements(self, self.document.children, level=level)
 
     def get_version_section(
-        self, config: Config, version: Version
+        self, config: Config, version: Version | str
     ) -> VersionSection | None:
+        version_str = _format_version(config, version)
         for section in self.versions():
-            if section.version == (
-                to_cargo_version(version)
-                if config.version_format == "cargo"
-                else str(version)
-            ):
+            if section.version == version_str:
                 return section
         return None
 
@@ -259,7 +264,7 @@ class VersionSection(Section):
         cls,
         document: Document,
         config: Config,
-        version: Version,
+        version: Version | str,
         pull_requests: Iterable[PullRequest],
         only_sections: Collection[str],
         without_sections: Collection[str],
@@ -341,11 +346,7 @@ class VersionSection(Section):
             children.append(contributors.element)
             children.extend(contributors.children)
 
-        version_str = (
-            to_cargo_version(version)
-            if config.version_format == "cargo"
-            else str(version)
-        )
+        version_str = _format_version(config, version)
         heading_element = new_heading(version_str, level=level)
 
         # Add release date paragraph
