@@ -1,7 +1,12 @@
 import subprocess
 
+import pytest
+import typer
+
 from rooster._cli import release
+from rooster._config import BumpType
 from rooster._testing import empty_commit, git_directory
+from tests.test_git import commit, git
 
 
 def test_first_release_includes_the_root_commit(git_directory, github_api, capsys):
@@ -65,3 +70,43 @@ ignore-labels = ["release"]
     assert "## 0.17.0" in changelog
     assert "[#1](https://github.com/owner/repo/pull/1)" in changelog
     assert "[#10]" not in changelog
+
+
+@pytest.mark.parametrize("bump", [None, BumpType.patch])
+def test_automatic_release_checks_version_tags_on_other_branches(
+    git_directory, github_api, capsys, monkeypatch, bump
+):
+    monkeypatch.chdir(git_directory)
+    project = git_directory / "pyproject.toml"
+    project.write_text(
+        '[project]\nname = "example"\nversion = "1.2.3"\n'
+        '[tool.rooster]\nversion-tag-prefix = "release/"\n'
+    )
+    git(git_directory, "remote", "add", "origin", "https://github.com/owner/repo")
+    commit(git_directory, "Shared release")
+    git(git_directory, "tag", "release/1.2.3")
+    git(git_directory, "switch", "-c", "maintenance")
+    commit(git_directory, "Maintenance release")
+    git(git_directory, "tag", "release/1.2.04")
+    git(git_directory, "switch", "main")
+    change = commit(git_directory, "Change 1 (#1)")
+    github_api.commit("Change 1 (#1)", github_api.pull_request(1), oid=str(change.id))
+    original_project = project.read_text()
+    changelog = git_directory / "CHANGELOG.md"
+    original_changelog = "# Changelog\n\n## 1.2.3\n\nPrevious release.\n"
+    changelog.write_text(original_changelog)
+
+    with pytest.raises(typer.Exit) as exc:
+        release(directory=git_directory, bump=bump)
+
+    assert exc.value.exit_code == 1
+    output = capsys.readouterr()
+    assert "Found last version 1.2.3" in output.out
+    assert "Calculated version 1.2.4 already has tag `release/1.2.04`" in output.err
+    assert project.read_text() == original_project
+    assert changelog.read_text() == original_changelog
+
+    release(directory=git_directory, version="1.2.4")
+
+    assert 'version = "1.2.4"' in project.read_text()
+    assert "## 1.2.4" in changelog.read_text()
