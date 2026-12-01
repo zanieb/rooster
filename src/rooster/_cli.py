@@ -319,6 +319,12 @@ def release(
 
     if update_version_files:
         old_version = last_version or Version("0.0.0")
+        old_cargo_version = None
+        if last_version and config.version_format == "cargo":
+            # PEP 440 normalizes Cargo build metadata, so use the tag spelling for the file check.
+            old_cargo_version = version_tags[last_version].removeprefix(
+                config.version_tag_prefix
+            )
         for version_file in config.version_files:
             if isinstance(version_file, SubstitutionEntry):
                 for match in directory.glob(version_file.target):
@@ -333,7 +339,12 @@ def release(
                     if isinstance(version_file, VersionFile)
                     else directory / version_file
                 )
-                update_version_file(target, old_version, new_version)
+                update_version_file(
+                    target,
+                    old_version,
+                    new_version,
+                    old_cargo_version=old_cargo_version,
+                )
             typer.echo(f"Updated version in {version_file}")
 
 

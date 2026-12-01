@@ -171,7 +171,11 @@ def from_cargo_version(version: str) -> Version:
 
 
 def update_version_file(
-    version_file: Path | VersionFile, old_version: Version, new_version: Version
+    version_file: Path | VersionFile,
+    old_version: Version,
+    new_version: Version,
+    *,
+    old_cargo_version: str | None = None,
 ) -> None:
     if isinstance(version_file, Path):
         path = version_file
@@ -186,7 +190,7 @@ def update_version_file(
         update_toml_version(
             path,
             field or "package.version",
-            to_cargo_version(old_version),
+            old_cargo_version or to_cargo_version(old_version),
             to_cargo_version(new_version),
         )
     elif format == "pyproject" or path.name.lower() == "pyproject.toml":
