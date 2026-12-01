@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import sys
 import textwrap
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from typing import Protocol, Self
 
 import httpx
@@ -140,8 +140,7 @@ def get_pull_requests_for_commits(
     referenced_pull_requests: dict[tuple[int, str], PullRequest | None] = {}
     expanded_pull_requests: set[int] = set()
     unresolved_commits: list[tuple[str, PullRequest]] = []
-    seen_commits = 0
-    expected_commits = {str(commit.id) for commit in commits}
+    remaining_commits = {str(commit.id) for commit in commits}
 
     # Note we use `first: 10` on `history` because GitHub can otherwise
     # encounter an internal timeout and return a 502
@@ -190,40 +189,48 @@ def get_pull_requests_for_commits(
         """
     )
 
+    def history_pages(client: httpx.Client) -> Iterator[list[dict]]:
+        # An unpublished merge can leave requested commits on multiple published branches.
+        for start_commit in commits:
+            start_id = str(start_commit.id)
+            if start_id not in remaining_commits:
+                continue
+
+            cursor = None
+            while remaining_commits:
+                response = _graphql(
+                    client,
+                    query,
+                    variables={
+                        "owner": owner,
+                        "repo": repo_name,
+                        "commit": start_id,
+                        "after": cursor,
+                    },
+                )
+                remote_commit = response["data"]["repository"]["commit"]
+                if not remote_commit:
+                    if cursor is None:
+                        remaining_commits.discard(start_id)
+                    break
+
+                history = remote_commit["history"]
+                unresolved_count = len(remaining_commits)
+                yield history["nodes"]
+                # A page without a requested commit can be part of already released history.
+                # Try the next unresolved SHA directly instead of scanning older pages.
+                if len(remaining_commits) == unresolved_count:
+                    break
+                if not history["pageInfo"]["hasNextPage"]:
+                    break
+                cursor = history["pageInfo"]["endCursor"]
+
     with cached_graphql_client() as client:
-        page_start = None
-        response_commits = None
-        next_page = True
-
-        # Find the first commit on the remote
-        response_commits = []
-        commit_index = 0
-        while not response_commits and commit_index < len(commits):
-            first_commit = commits[commit_index]
-            commit_index += 1
-            response = _graphql(
-                client,
-                query,
-                variables={
-                    "owner": owner,
-                    "repo": repo_name,
-                    "commit": str(first_commit.id),
-                    "after": page_start,
-                },
-            )
-            response_commits = response["data"]["repository"]["commit"]
-
-        # Then paginate through the commits
-        while next_page and seen_commits < len(commits):
-            response_commits = response["data"]["repository"]["commit"]
-            if not response_commits:
-                break
-
-            response_commits = response_commits["history"]["nodes"]
-            seen_commits += len(response_commits)
+        for response_commits in history_pages(client):
             for commit in response_commits:
-                if commit["oid"] not in expected_commits:
+                if commit["oid"] not in remaining_commits:
                     continue
+                remaining_commits.remove(commit["oid"])
 
                 associated = next(
                     (
@@ -272,24 +279,6 @@ def get_pull_requests_for_commits(
                     pull_requests.append(pull_request)
                     if not match:
                         unresolved_commits.append((commit["oid"], pull_request))
-
-            # Get the next response
-            page_info = response["data"]["repository"]["commit"]["history"]["pageInfo"]
-            next_page = page_info["hasNextPage"]
-            page_start = page_info["endCursor"]
-            if not next_page or seen_commits >= len(commits):
-                break
-
-            response = _graphql(
-                client,
-                query,
-                variables={
-                    "owner": owner,
-                    "repo": repo_name,
-                    "commit": str(first_commit.id),
-                    "after": page_start,
-                },
-            )
 
     for commit_id, pull_request in unresolved_commits:
         if pull_request.number in expanded_pull_requests:
