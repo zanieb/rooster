@@ -145,6 +145,23 @@ def test_release_uses_recorded_submodule_revision(
     assert calls["dep"] == [included.id]
 
 
+def test_uninitialized_submodule_reports_how_to_initialize(
+    git_directory, github_api, capsys
+):
+    project_with_change(
+        git_directory,
+        github_api,
+        config='[tool.rooster]\nsubmodules = ["vendor/dep"]\n',
+    )
+    (git_directory / "vendor" / "dep").mkdir(parents=True)
+
+    with pytest.raises(typer.Exit) as exc:
+        release(directory=git_directory, update_version_files=False)
+
+    assert exc.value.exit_code == 1
+    assert "Could not open submodule `vendor/dep`" in capsys.readouterr().err
+
+
 def test_rebased_breaking_change_bumps_minor_version(git_directory, github_api, capsys):
     (git_directory / "pyproject.toml").write_text(
         """
