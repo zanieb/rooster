@@ -6,6 +6,7 @@ import typer
 
 from rooster._cli import release
 from rooster._config import BumpType
+from rooster._github import PullRequest
 from rooster._testing import empty_commit, git_directory
 from tests.test_git import commit, git
 
@@ -95,6 +96,76 @@ def test_first_release_includes_the_root_commit(git_directory, github_api, capsy
     changelog = (git_directory / "CHANGELOG.md").read_text()
     assert "[#1]" in changelog
     assert "[#2]" in changelog
+
+
+@pytest.mark.parametrize("stage_update", [False, True])
+def test_release_uses_staged_submodule_revision(
+    git_directory, github_api, monkeypatch, stage_update
+):
+    project_with_change(
+        git_directory,
+        github_api,
+        config='[tool.rooster]\nsubmodules = ["vendor/dep"]\n',
+    )
+    path = git_directory / "vendor" / "dep"
+    path.mkdir(parents=True)
+    git(path, "init", "-b", "main")
+    git(path, "config", "user.name", "Test User")
+    git(path, "config", "user.email", "test@example.com")
+    git(path, "remote", "add", "origin", "https://github.com/owner/dep")
+    included = commit(path, "Included")
+    git(
+        git_directory,
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        f"160000,{included.id},vendor/dep",
+    )
+    commit(git_directory, "Record submodule")
+    expected = [included.id]
+    if stage_update:
+        staged = commit(path, "Staged update")
+        git(git_directory, "add", "vendor/dep")
+        expected.insert(0, staged.id)
+    commit(path, "Not included")
+    calls = {}
+
+    def collect(owner, name, commits):
+        calls[name] = [c.id for c in commits]
+        return [
+            PullRequest(
+                "Change",
+                1,
+                frozenset(),
+                "author",
+                name,
+                owner,
+                f"https://github.com/{owner}/{name}/pull/1",
+            )
+        ]
+
+    monkeypatch.setattr("rooster._cli.get_pull_requests_for_commits", collect)
+
+    release(directory=git_directory, update_version_files=False)
+
+    assert calls["dep"] == expected
+
+
+def test_uninitialized_submodule_reports_how_to_initialize(
+    git_directory, github_api, capsys
+):
+    project_with_change(
+        git_directory,
+        github_api,
+        config='[tool.rooster]\nsubmodules = ["vendor/dep"]\n',
+    )
+    (git_directory / "vendor" / "dep").mkdir(parents=True)
+
+    with pytest.raises(typer.Exit) as exc:
+        release(directory=git_directory, update_version_files=False)
+
+    assert exc.value.exit_code == 1
+    assert "Could not open submodule `vendor/dep`" in capsys.readouterr().err
 
 
 def test_rebased_breaking_change_bumps_minor_version(git_directory, github_api, capsys):

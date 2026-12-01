@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from pygit2 import GitError
 
 from rooster._changelog import (
     Changelog,
@@ -15,6 +16,7 @@ from rooster._git import (
     get_commits_between_commits,
     get_latest_commit,
     get_remote_url,
+    get_staged_submodule_commit,
     get_submodule_commit,
     repo_from_path,
 )
@@ -113,13 +115,31 @@ def release(
 
     for submodule_path in config.submodules:
         typer.echo(f"Inspecting submodule `{submodule_path.name}`")
-        submodule = repo_from_path(submodule_path)
+        try:
+            submodule = repo_from_path(directory / submodule_path, search_parent=False)
+        except GitError:
+            typer.echo(
+                f"Could not open submodule `{submodule_path}`. "
+                "Run `git submodule update --init` from the project directory.",
+                err=True,
+            )
+            raise typer.Exit(1) from None
         last_submodule_commit = get_submodule_commit(
             repo, last_version_commit, submodule
         )
-        latest_submodule_commit = get_latest_commit(submodule)
+        latest_submodule_commit = get_staged_submodule_commit(repo, submodule)
+        if latest_submodule_commit is None:
+            typer.echo(
+                f"Submodule `{submodule_path}` is missing from the Git index.", err=True
+            )
+            raise typer.Exit(1)
+        submodule_start = (
+            str(last_submodule_commit.id)[:8]
+            if last_submodule_commit
+            else "the start of history"
+        )
         typer.echo(
-            f"Collecting commits for submodule `{submodule_path}` between {str(last_submodule_commit.id)[:8]} and {str(latest_submodule_commit.id)[:8]}..."
+            f"Collecting commits for submodule `{submodule_path}` between {submodule_start} and {str(latest_submodule_commit.id)[:8]}..."
         )
         try:
             submodule_changes = list(
