@@ -28,10 +28,11 @@ def test_github_token_keeps_precedence(monkeypatch):
 
 
 def test_cli_token_is_returned_without_status_parsing(monkeypatch, capsys):
+    monkeypatch.setenv("GH_HOST", "ghe.example.invalid")
     monkeypatch.setattr(_github.shutil, "which", lambda _: "/usr/bin/gh")
 
     def run(command, **kwargs):
-        assert command == ["gh", "auth", "token"]
+        assert command == ["gh", "auth", "token", "--hostname", "github.com"]
         assert kwargs == {"capture_output": True, "check": False}
         return SimpleNamespace(returncode=0, stdout=b" cli-token\n", stderr=b"")
 

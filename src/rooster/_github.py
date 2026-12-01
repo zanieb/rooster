@@ -69,7 +69,11 @@ def get_github_token() -> str:
     if not shutil.which("gh"):
         raise RuntimeError("Provide GITHUB_TOKEN or GH_TOKEN, or install the gh CLI")
 
-    result = subprocess.run(["gh", "auth", "token"], capture_output=True, check=False)
+    result = subprocess.run(
+        ["gh", "auth", "token", "--hostname", "github.com"],
+        capture_output=True,
+        check=False,
+    )
     if result.returncode != 0:
         raise RuntimeError("Failed to retrieve a GitHub token using gh auth token")
     token = result.stdout.decode().strip()
