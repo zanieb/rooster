@@ -48,6 +48,42 @@ def test_largest_label_bump_wins(git_directory, github_api, labels, expected, ca
 
 
 @pytest.mark.parametrize(
+    ("other_labels", "expected_version"),
+    [
+        (("bug",), "1.2.4"),
+        (("fix", "cli"), "1.2.4"),
+        (("internal",), "1.2.4"),
+        (("cli",), "1.3.0"),
+        ((), "1.3.0"),
+        (("bug", "feature"), "1.3.0"),
+        (("bug", "breaking"), "2.0.0"),
+    ],
+)
+def test_patch_labels(git_directory, github_api, other_labels, expected_version):
+    project_with_change(
+        git_directory,
+        github_api,
+        labels=("bug",),
+        config="""
+[tool.rooster]
+default-bump-type = "minor"
+patch-labels = ["bug", "fix"]
+ignore-labels = ["internal"]
+""",
+    )
+    change = commit(git_directory, "Change 2 (#2)")
+    github_api.commit(
+        change.message,
+        github_api.pull_request(2, labels=other_labels),
+        oid=str(change.id),
+    )
+
+    release(directory=git_directory, update_version_files=False)
+
+    assert f"## {expected_version}" in (git_directory / "CHANGELOG.md").read_text()
+
+
+@pytest.mark.parametrize(
     "config",
     [
         "",

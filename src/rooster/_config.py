@@ -27,7 +27,7 @@ class Config(pydantic.BaseModel):
 
     major_labels: frozenset[str] = frozenset(["breaking"])
     minor_labels: frozenset[str] = frozenset(["feature"])
-    patch_labels: frozenset[str] = frozenset(["fix"])
+    patch_labels: frozenset[str] = frozenset()
 
     require_labels: list[str | SubmoduleLabels] = []
     ignore_labels: list[str | SubmoduleLabels] = []

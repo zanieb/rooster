@@ -22,6 +22,23 @@ assigned to the first matching configured section before filtering; the fallback
 section can also be selected. `--without-sections` also accepts label names for
 compatibility.
 
+### Reserve patch releases for bug fixes
+
+To default to a minor release and select a patch release only when every
+included pull request has the `bug` label, add these settings to `pyproject.toml`.
+
+```toml
+[tool.rooster]
+default-bump-type = "minor"
+patch-labels = ["bug"]
+```
+
+Rooster applies the label filters for the project and its submodules before
+checking for a patch release. If you list multiple patch labels, each pull
+request must have at least one of them. A match on `major-labels` or
+`minor-labels` takes precedence. Use `--bump` or `--version` to override
+label detection.
+
 ### Rebased pull requests
 
 GitHub can associate rebased commits with the pull request that integrated a

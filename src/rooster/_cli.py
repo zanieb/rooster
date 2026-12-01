@@ -272,7 +272,7 @@ def release(
         if bump:
             bump_type = bump
         else:
-            bump_type = config.default_bump_type
+            bump_type = None
             for label in config.major_labels:
                 if label in labels:
                     typer.echo(f"Detected major version change due label {label}")
@@ -286,10 +286,18 @@ def release(
                         bump_type = BumpType.minor
                         break
 
-            if bump_type == BumpType.patch:
-                typer.echo(
-                    "Detected patch version change — did not see any major or minor labels"
-                )
+            if bump_type is None:
+                if config.patch_labels and all(
+                    pull_request.labels.intersection(config.patch_labels)
+                    for pull_request in pull_requests
+                ):
+                    typer.echo(
+                        "Detected patch version change — every pull request has a patch label"
+                    )
+                    bump_type = BumpType.patch
+                else:
+                    bump_type = config.default_bump_type
+                    typer.echo(f"Using default {bump_type} version change")
         new_version = bump_version(
             # If there is no previous version, start at 0.0.0
             last_version or Version("0.0.0"),
