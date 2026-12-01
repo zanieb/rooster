@@ -230,6 +230,26 @@ def test_history_pagination_counts_requested_commits(github_api):
     assert len(github_api.requests) == 3
 
 
+def test_unpublished_merge_searches_both_published_histories(github_api):
+    first_parent = github_api.commit("Change 1 (#1)", github_api.pull_request(1))
+    second_parent = github_api.commit("Change 2 (#2)", github_api.pull_request(2))
+    merge = SimpleNamespace(id="f" * 40)
+    github_api.missing_commits.add(merge.id)
+    github_api.histories[first_parent.id] = github_api.commits[:1]
+    github_api.histories[second_parent.id] = github_api.commits[1:]
+
+    result = get_pull_requests_for_commits(
+        "owner", "repo", [merge, first_parent, second_parent]
+    )
+
+    assert [pr.number for pr in result] == [1, 2]
+    assert [request["variables"]["commit"] for request in github_api.requests] == [
+        merge.id,
+        first_parent.id,
+        second_parent.id,
+    ]
+
+
 def test_duplicate_commit_inputs_do_not_extend_history_pagination(github_api):
     github_api.page_size = 1
     commit = github_api.commit("Change 1 (#1)", github_api.pull_request(1))

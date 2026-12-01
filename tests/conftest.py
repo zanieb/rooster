@@ -10,6 +10,7 @@ from rooster import _github
 class GitHubAPI:
     def __init__(self):
         self.commits = []
+        self.histories = {}
         self.pull_requests = {}
         self.requests = []
         self.page_size = 10
@@ -74,6 +75,7 @@ class GitHubAPI:
         elif variables["commit"] in self.missing_commits:
             response = {"data": {"repository": {"commit": None}}}
         else:
+            history = self.histories.get(variables["commit"], self.commits)
             start = int(variables["after"] or 0)
             end = start + self.page_size
             response = {
@@ -81,9 +83,9 @@ class GitHubAPI:
                     "repository": {
                         "commit": {
                             "history": {
-                                "nodes": self.commits[start:end],
+                                "nodes": history[start:end],
                                 "pageInfo": {
-                                    "hasNextPage": end < len(self.commits),
+                                    "hasNextPage": end < len(history),
                                     "endCursor": str(end),
                                 },
                             }
