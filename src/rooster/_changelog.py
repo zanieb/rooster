@@ -3,6 +3,7 @@ from __future__ import annotations
 import abc
 import copy
 import re
+from bisect import bisect_left
 from collections import defaultdict
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
@@ -487,28 +488,28 @@ def ensure_spacing(changelog: str) -> str:
     return changelog.rstrip("\n") + "\n"
 
 
+class _SourceHeading(marko.block.Heading):
+    override = True
+
+    def __init__(self, match: re.Match[str]) -> None:
+        super().__init__(match)
+        self.offset = match.start()
+        self.title = self.inline_body
+
+
 def _headings(changelog: str) -> Iterable[tuple[int, int, str]]:
-    """Yield source offsets, levels, and titles of unfenced ATX headings."""
-    offset = 0
-    fence = ""
-    for line in changelog.splitlines(keepends=True):
-        start = offset
-        offset += len(line)
-        if fence:
-            if re.fullmatch(
-                rf" {{0,3}}{re.escape(fence[0])}{{{len(fence)},}}[ \t]*",
-                line.rstrip("\r\n"),
-            ):
-                fence = ""
-            continue
-        if (match := re.match(r" {0,3}(`{3,}|~{3,})(.*)", line)) and (
-            match[1][0] != "`" or "`" not in match[2]
-        ):
-            fence = match[1]
-            continue
-        if match := re.fullmatch(r" {0,3}(#{1,6})(?:[ \t]+(.*))?", line.rstrip("\r\n")):
-            title = re.sub(r"[ \t]+#+[ \t]*$", "", match[2] or "").strip()
-            yield start, len(match[1]), title
+    """Yield source offsets, levels, and titles of top-level ATX headings."""
+    parser = marko.Parser()
+    parser.add_element(_SourceHeading)
+    # Marko normalizes CRLF to LF. Account for the omitted characters when slicing the input.
+    crlf_offsets = [
+        match.start() - index
+        for index, match in enumerate(re.finditer("\r\n", changelog))
+    ]
+    for element in parser.parse(changelog).children:
+        if isinstance(element, _SourceHeading):
+            offset = element.offset + bisect_left(crlf_offsets, element.offset)
+            yield offset, element.level, element.title
 
 
 def get_versions_from_changelog(config: Config, changelog: str) -> list[Version]:

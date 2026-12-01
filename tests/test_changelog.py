@@ -179,6 +179,17 @@ def test_version_headings_in_fenced_examples_are_ignored(fence):
     assert get_versions_from_changelog(Config(), changelog) == [Version("1.0.0")]
 
 
+def test_nested_list_headings_do_not_end_release_entries():
+    entry = "## 2.0.0\n\n- A note\n\n  ## 9.0.0\n\n  Nested heading.\n\nMore notes.\n\n"
+    changelog = entry + "## 1.0.0\n\nPrevious release.\n"
+
+    assert extract_entry(Config(), changelog, Version("2.0.0")) == entry
+    assert get_versions_from_changelog(Config(), changelog) == [
+        Version("2.0.0"),
+        Version("1.0.0"),
+    ]
+
+
 def test_extract_cargo_prerelease_with_closing_heading_markers():
     entry = "## 1.0.0-alpha.1 ##\n\nNotes.\n\n"
     assert (
