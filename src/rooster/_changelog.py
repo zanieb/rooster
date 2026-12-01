@@ -191,14 +191,15 @@ class Changelog(Document):
                 # We cannot compare in this case
                 compare_version = None
 
-            seen_version = False
+            seen_section = False
             for i, element in enumerate(tuple(elements)):
                 if not isinstance(element, marko.block.Heading):
                     continue
-                if seen_version and element.level < level:
+                if seen_section and element.level < level:
                     break
                 if element.level != level:
                     continue
+                seen_section = True
 
                 # If we can't compare versions, just stop at the top
                 if not compare_version:
@@ -209,7 +210,6 @@ class Changelog(Document):
                 except InvalidVersion:
                     # Headings such as Unreleased remain above versioned entries.
                     continue
-                seen_version = True
 
                 # Otherwise, stop at the first smaller version
                 if version < compare_version:

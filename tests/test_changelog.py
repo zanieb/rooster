@@ -121,8 +121,8 @@ def test_older_release_is_inserted_after_the_complete_previous_section():
     assert result.index("## 1.0.0") < result.index("Older release")
 
 
-@pytest.mark.parametrize("existing", ["1.0.0", "2.0.0"])
-def test_insertion_preserves_document_sections_after_versions(existing):
+@pytest.mark.parametrize("existing", ["1.0.0", "2.0.0", "Unreleased"])
+def test_insertion_preserves_document_sections_after_releases(existing):
     changelog = Changelog.from_markdown(
         f"# Changelog\n\n## {existing}\n\nOld notes.\n\n# Appendix\n\nKeep this.\n"
     )
