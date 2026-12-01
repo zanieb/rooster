@@ -215,7 +215,12 @@ def get_pull_requests_for_commits(
                     break
 
                 history = remote_commit["history"]
+                unresolved_count = len(remaining_commits)
                 yield history["nodes"]
+                # A page without a requested commit can be part of already released history.
+                # Try the next unresolved SHA directly instead of scanning older pages.
+                if len(remaining_commits) == unresolved_count:
+                    break
                 if not history["pageInfo"]["hasNextPage"]:
                     break
                 cursor = history["pageInfo"]["endCursor"]

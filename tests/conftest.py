@@ -75,7 +75,18 @@ class GitHubAPI:
         elif variables["commit"] in self.missing_commits:
             response = {"data": {"repository": {"commit": None}}}
         else:
-            history = self.histories.get(variables["commit"], self.commits)
+            anchor = variables["commit"]
+            history = self.histories.get(anchor)
+            if history is None:
+                index = next(
+                    (
+                        index
+                        for index, commit in enumerate(self.commits)
+                        if commit["oid"] == anchor
+                    ),
+                    0,
+                )
+                history = self.commits[index:]
             start = int(variables["after"] or 0)
             end = start + self.page_size
             response = {

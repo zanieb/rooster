@@ -235,8 +235,14 @@ def test_unpublished_merge_searches_both_published_histories(github_api):
     second_parent = github_api.commit("Change 2 (#2)", github_api.pull_request(2))
     merge = SimpleNamespace(id="f" * 40)
     github_api.missing_commits.add(merge.id)
-    github_api.histories[first_parent.id] = github_api.commits[:1]
-    github_api.histories[second_parent.id] = github_api.commits[1:]
+    for index in range(25):
+        github_api.commit(f"Already released {index}")
+    github_api.page_size = 1
+    github_api.histories[first_parent.id] = [
+        github_api.commits[0],
+        *github_api.commits[2:],
+    ]
+    github_api.histories[second_parent.id] = [github_api.commits[1]]
 
     result = get_pull_requests_for_commits(
         "owner", "repo", [merge, first_parent, second_parent]
@@ -245,6 +251,7 @@ def test_unpublished_merge_searches_both_published_histories(github_api):
     assert [pr.number for pr in result] == [1, 2]
     assert [request["variables"]["commit"] for request in github_api.requests] == [
         merge.id,
+        first_parent.id,
         first_parent.id,
         second_parent.id,
     ]
