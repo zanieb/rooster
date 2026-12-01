@@ -6,6 +6,7 @@ from rooster._git import (
     GitLookupError,
     get_commits_between_commits,
     get_latest_commit,
+    get_staged_submodule_commit,
     get_submodule_commit,
     repo_from_path,
 )
@@ -93,3 +94,9 @@ def test_submodule_revision_uses_the_submodule_object_database(git_directory):
     assert found.message == "Included dependency revision\n"
     assert get_submodule_commit(repo, before, submodule) is None
     assert get_submodule_commit(repo, None, submodule) is None
+    staged = get_staged_submodule_commit(repo, submodule)
+    assert staged is not None
+    assert staged.id == included.id
+
+    git(git_directory, "rm", "--cached", "vendor/dep")
+    assert get_staged_submodule_commit(repo_from_path(git_directory), submodule) is None

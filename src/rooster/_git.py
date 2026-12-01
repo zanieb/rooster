@@ -94,6 +94,20 @@ def get_submodule_commit(
     raise ValueError(f"Could not find submodule {submodule.workdir}")
 
 
+def get_staged_submodule_commit(
+    repo: git.repository.Repository, submodule: git.repository.Repository
+) -> git.Commit | None:
+    """Read the gitlink staged for release, excluding unstaged checkout changes."""
+    path = Path(submodule.workdir).relative_to(repo.workdir).as_posix()
+    try:
+        entry = repo.index[path]
+    except KeyError:
+        return None
+    if entry.mode != git.enums.FileMode.COMMIT:
+        return None
+    return submodule[entry.id].peel(git.Commit)
+
+
 def get_commits_between_commits(
     repo: git.repository.Repository,
     old_commit: git.Commit | None,

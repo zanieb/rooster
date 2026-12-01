@@ -98,8 +98,9 @@ def test_first_release_includes_the_root_commit(git_directory, github_api, capsy
     assert "[#2]" in changelog
 
 
-def test_release_uses_recorded_submodule_revision(
-    git_directory, github_api, monkeypatch
+@pytest.mark.parametrize("stage_update", [False, True])
+def test_release_uses_staged_submodule_revision(
+    git_directory, github_api, monkeypatch, stage_update
 ):
     project_with_change(
         git_directory,
@@ -121,6 +122,11 @@ def test_release_uses_recorded_submodule_revision(
         f"160000,{included.id},vendor/dep",
     )
     commit(git_directory, "Record submodule")
+    expected = [included.id]
+    if stage_update:
+        staged = commit(path, "Staged update")
+        git(git_directory, "add", "vendor/dep")
+        expected.insert(0, staged.id)
     commit(path, "Not included")
     calls = {}
 
@@ -142,7 +148,7 @@ def test_release_uses_recorded_submodule_revision(
 
     release(directory=git_directory, update_version_files=False)
 
-    assert calls["dep"] == [included.id]
+    assert calls["dep"] == expected
 
 
 def test_uninitialized_submodule_reports_how_to_initialize(

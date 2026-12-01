@@ -16,6 +16,7 @@ from rooster._git import (
     get_commits_between_commits,
     get_latest_commit,
     get_remote_url,
+    get_staged_submodule_commit,
     get_submodule_commit,
     repo_from_path,
 )
@@ -126,9 +127,11 @@ def release(
         last_submodule_commit = get_submodule_commit(
             repo, last_version_commit, submodule
         )
-        latest_submodule_commit = get_submodule_commit(repo, latest_commit, submodule)
+        latest_submodule_commit = get_staged_submodule_commit(repo, submodule)
         if latest_submodule_commit is None:
-            typer.echo(f"Submodule `{submodule_path}` is not recorded at HEAD.")
+            typer.echo(
+                f"Submodule `{submodule_path}` is missing from the Git index.", err=True
+            )
             raise typer.Exit(1)
         submodule_start = (
             str(last_submodule_commit.id)[:8]
