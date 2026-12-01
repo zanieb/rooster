@@ -41,6 +41,8 @@ Rooster caches responses from the GitHub GraphQL API in `$PWD/.cache`. You may d
 
 ## Development
 
+Rooster supports Python 3.14 and newer. The development environment defaults to Python 3.15.
+
 Install [uv](https://docs.astral.sh/uv/) 0.13 or later and sync the locked dependencies:
 
 ```sh
