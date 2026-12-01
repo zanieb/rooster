@@ -88,7 +88,7 @@ def test_unresolved_reference_retains_association(github_api, capsys, reason):
     result = get_pull_requests_for_commits("owner", "repo", [commit])
 
     assert [pr.number for pr in result] == [10]
-    assert f"could not match commit {commit.id}" in capsys.readouterr().err
+    assert f"warning: could not match commit {commit.id}" in capsys.readouterr().err
 
 
 def test_old_merged_pr_without_merge_commit_uses_matching_title(github_api):
@@ -273,7 +273,7 @@ def test_unassociated_direct_commit_warns(github_api, capsys):
     assert get_pull_requests_for_commits("owner", "repo", [commit]) == []
     warning = capsys.readouterr().err
     assert commit.id in warning
-    assert "no pull request found" in warning
+    assert warning.startswith("warning: no pull request found")
     assert "omitted" in warning
 
 
@@ -282,8 +282,7 @@ def test_unpublished_commit_warns(github_api, capsys):
     github_api.missing_commits.add(commit.id)
     assert get_pull_requests_for_commits("owner", "repo", [commit]) == []
     warning = capsys.readouterr().err
-    assert commit.id in warning
-    assert "not available on GitHub" in warning
+    assert warning.startswith(f"warning: commit {commit.id} is not available on GitHub")
 
 
 def test_requested_commit_missing_from_history_warns(github_api, capsys):
@@ -292,5 +291,6 @@ def test_requested_commit_missing_from_history_warns(github_api, capsys):
     result = get_pull_requests_for_commits("owner", "repo", [found, missing])
     assert [pr.number for pr in result] == [1]
     warning = capsys.readouterr().err
-    assert missing.id in warning
-    assert "not found in GitHub history" in warning
+    assert warning.startswith(
+        f"warning: commit {missing.id} was not found in GitHub history"
+    )
