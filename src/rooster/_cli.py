@@ -26,6 +26,7 @@ from rooster._versions import (
     Version,
     bump_version,
     get_latest_version,
+    parse_version,
     process_substitutions,
     project_version_tags,
     reachable_version_tags,
@@ -249,8 +250,16 @@ def release(
 
     # Determine the version bump type based on the labels or user provided
     # choice
+    new_cargo_version = None
     if version:
-        new_version = Version(version)
+        cargo_version = (
+            parse_version(config, version) if config.version_format == "cargo" else None
+        )
+        if cargo_version is None:
+            new_version = Version(version)
+        else:
+            new_version = cargo_version
+            new_cargo_version = version
     else:
         if bump:
             bump_type = bump
@@ -299,7 +308,7 @@ def release(
             trimmed_pull_requests.append(pull_request)
         pull_requests = trimmed_pull_requests
 
-    typer.echo(f"Using new version {new_version}")
+    typer.echo(f"Using new version {new_cargo_version or new_version}")
 
     # Generate a changelog entry for the version
     changelog_path = (
@@ -309,7 +318,7 @@ def release(
     )
     update_changelog(
         changelog_path,
-        version=new_version,
+        version=new_cargo_version or new_version,
         config=config,
         pull_requests=pull_requests,
         only_sections=only_sections or (),
@@ -344,6 +353,7 @@ def release(
                     old_version,
                     new_version,
                     old_cargo_version=old_cargo_version,
+                    new_cargo_version=new_cargo_version,
                 )
             typer.echo(f"Updated version in {version_file}")
 
@@ -356,7 +366,7 @@ def noop(): ...
 
 def update_changelog(
     changelog_file: Path,
-    version: Version,
+    version: Version | str,
     config: Config,
     pull_requests: list[PullRequest],
     only_sections: Collection[str] = (),
