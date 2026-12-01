@@ -94,3 +94,11 @@ def test_contributors_are_sorted_and_follow_visible_changes():
         "- [@Bob](https://github.com/Bob)",
         "- [@zoe](https://github.com/zoe)",
     ]
+
+
+def test_changelog_accepts_pull_request_generators():
+    result = render_entry(pull_request(i) for i in [1, 2])
+
+    assert "Change 1" in result
+    assert "Change 2" in result
+    assert "[@author]" in result
